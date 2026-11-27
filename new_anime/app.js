@@ -3,14 +3,21 @@
 const BANGUMI_API = 'https://api.bgm.tv/calendar';
 
 const WEEKDAYS = [
-  { cn: '周一' },
-  { cn: '周二' },
-  { cn: '周三' },
-  { cn: '周四' },
-  { cn: '周五' },
-  { cn: '周六' },
-  { cn: '周日' },
+  { cn: '周一', en: 'MON' },
+  { cn: '周二', en: 'TUE' },
+  { cn: '周三', en: 'WED' },
+  { cn: '周四', en: 'THU' },
+  { cn: '周五', en: 'FRI' },
+  { cn: '周六', en: 'SAT' },
+  { cn: '周日', en: 'SUN' },
 ];
+
+// 卡片上用到的小图标（与 style.css 的 .tool / .btn svg 配套）
+const ICONS = {
+  hide: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0112 5c6.4 0 10 7 10 7a17 17 0 01-2.3 3.2"/><path d="M6.4 6.6A17.4 17.4 0 002 12s3.6 7 10 7a9.6 9.6 0 004.3-1"/><path d="M9.9 9.9a3 3 0 004.2 4.2"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7l1 13h9l1-13"/><path d="M10 11v5M14 11v5"/></svg>',
+  link: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 13.5a4.5 4.5 0 006.4 0l2.2-2.2a4.5 4.5 0 00-6.4-6.4l-1.1 1.1"/><path d="M13.5 10.5a4.5 4.5 0 00-6.4 0l-2.2 2.2a4.5 4.5 0 006.4 6.4l1.1-1.1"/></svg>',
+};
 
 // 当前选中的天
 let selectedDay = 0;
@@ -337,14 +344,18 @@ function renderWeekdayNav() {
 
   WEEKDAYS.forEach((wd, i) => {
     const btn = document.createElement('button');
-    btn.className = 'weekday-tab flex-1 min-w-[3rem] py-2.5 text-sm font-medium transition-all duration-200';
+    btn.type = 'button';
+    btn.className = 'weekday-tab';
     btn.dataset.day = i;
 
     const isToday = i === todayIdx;
+    const isActive = i === selectedDay;
+    if (isActive) btn.classList.add('active');
+    btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+
     btn.innerHTML = `
-      <span class="block">${wd.cn}</span>
-      <span class="block text-[10px] mt-0.5 day-count text-zinc-500"></span>
-      ${isToday ? '<span class="block text-[9px] mt-0.5 text-amber-400">今天</span>' : ''}
+      <span class="wd-en"><span>${wd.en}</span><span class="wd-count day-count">—</span></span>
+      <span class="wd-cn">${wd.cn}${isToday ? '<em class="wd-today">今日</em>' : ''}</span>
     `;
 
     btn.onclick = () => selectDay(i);
@@ -357,12 +368,13 @@ function updateWeekdayCounts(groups) {
   tabs.forEach((tab, i) => {
     const countEl = tab.querySelector('.day-count');
     // 只统计日漫
-    const jpList = groups[i].filter(isJapaneseAnime);
     const visibleList = filterVisible(groups[i]);
     const count = visibleList.length;
-    countEl.textContent = count > 0 ? `${count}部` : '—';
+    countEl.textContent = count > 0 ? `${count}部` : '休';
+    countEl.classList.toggle('is-rest', count === 0);
     const isActive = i === selectedDay;
     tab.classList.toggle('active', isActive);
+    tab.setAttribute('aria-pressed', isActive ? 'true' : 'false');
   });
 }
 
@@ -383,44 +395,44 @@ function renderAnimeCard(anime) {
   const overrideEp = getEpisodeOverrides()[anime.id] || 0;
   const currentEp = overrideEp || autoEp;
   const isManual = overrideEp > 0;
+  const airLabel = airDate ? `开播 ${airDate.slice(5).replace('-', '.')}` : '开播日待定';
 
   return `
-    <div class="anime-card group relative rounded-xl overflow-hidden bg-white/5 border border-white/10 backdrop-blur-sm">
-      <div class="absolute top-2 right-2 z-10 flex gap-1 opacity-0 group-hover:opacity-100 transition-all">
-        <button class="w-7 h-7 rounded-full bg-black/60 hover:bg-zinc-700/80 backdrop-blur-sm text-xs flex items-center justify-center transition-all"
-                onclick="toggleHide(${anime.id})" title="隐藏此番剧">
-          🚫
-        </button>
-        <button class="w-7 h-7 rounded-full bg-black/60 hover:bg-red-600 backdrop-blur-sm text-xs flex items-center justify-center transition-all"
-                onclick="deleteAnime(${anime.id})" title="删除此番剧">
-          🗑
-        </button>
-        <button class="w-7 h-7 rounded-full bg-black/60 hover:bg-amber-500/80 backdrop-blur-sm text-xs flex items-center justify-center transition-all"
-                data-link-edit="${anime.id}" onclick="editLink(${anime.id})" title="${hasCustomLink ? '修改自定义链接' : '设置自定义链接（留空恢复默认）'}">
-          🔗
-        </button>
+    <article class="card">
+      <div class="tools">
+        <button type="button" class="tool" onclick="toggleHide(${anime.id})"
+                title="隐藏此番剧" aria-label="隐藏 ${title}">${ICONS.hide}</button>
+        <button type="button" class="tool tool--danger" onclick="deleteAnime(${anime.id})"
+                title="删除此番剧" aria-label="删除 ${title}">${ICONS.trash}</button>
+        <button type="button" class="tool" data-link-edit="${anime.id}" onclick="editLink(${anime.id})"
+                title="${hasCustomLink ? '修改自定义链接' : '设置自定义链接（留空恢复默认）'}"
+                aria-label="设置自定义链接">${ICONS.link}</button>
       </div>
-      <div class="cover-container aspect-[3/4] bg-zinc-800">
-        <a href="${detailUrl}" target="_blank" rel="noopener noreferrer" class="block w-full h-full" aria-label="${title}">
+
+      <div class="cover">
+        <a href="${detailUrl}" target="_blank" rel="noopener noreferrer" aria-label="打开 ${title} 详情">
           ${covers.remote
-            ? `<img src="${covers.local}" alt="${title}" loading="lazy" class="w-full h-full object-cover" onerror="this.onerror=null;this.src='${covers.remote}'" />`
-            : `<div class="w-full h-full flex items-center justify-center text-zinc-600 text-4xl">📺</div>`
-          }
+            ? `<img src="${covers.local}" alt="${title}" loading="lazy" onerror="this.onerror=null;this.src='${covers.remote}'">`
+            : `<div class="cover-fallback">番</div>`}
         </a>
         ${currentEp > 0 ? `
-          <button type="button" title="点击修改集数（留空恢复自动）" data-ep-edit="${anime.id}"
-                  class="absolute bottom-2 left-2 px-2 py-1 rounded-md bg-black/70 backdrop-blur-sm text-xs font-semibold text-amber-300 hover:bg-zinc-900/80 hover:ring-1 hover:ring-amber-500/60 transition-all"
+          <button type="button" class="ep-stamp" data-ep-edit="${anime.id}"
+                  title="点击修改集数（留空恢复自动）"
                   onclick="editEpisode(${anime.id}, ${autoEp})">
-            更新至第${currentEp}集${isManual ? ' ✏️' : ''}
+            第 ${String(currentEp).padStart(2, '0')} 集${isManual ? '<span class="pen" aria-hidden="true">✎</span>' : ''}
           </button>` : ''}
       </div>
-      <div class="p-3">
-        <h3 class="font-semibold text-sm leading-tight mb-2 line-clamp-2">
-          <a href="${detailUrl}" target="_blank" rel="noopener noreferrer" class="group-hover:text-amber-300 transition-colors">${title}${hasCustomLink ? ' <span class="text-amber-300" title="自定义链接">🔗</span>' : ''}</a>
+
+      <div class="card-body">
+        <h3 class="card-title">
+          <a href="${detailUrl}" target="_blank" rel="noopener noreferrer">${title}</a>
         </h3>
-        ${currentEp > 0 ? `<p class="text-xs text-amber-300">更新至第${currentEp}集</p>` : ''}
+        <p class="card-meta">
+          <span>${airLabel}</span>
+          ${hasCustomLink ? '<span class="dot" aria-hidden="true"></span><span class="custom">自定义链接</span>' : ''}
+        </p>
       </div>
-    </div>
+    </article>
   `;
 }
 
@@ -436,7 +448,7 @@ function editEpisode(id, autoEp) {
   input.min = '0';
   input.step = '1';
   input.max = '9999';
-  input.className = 'w-20 px-2 py-1 rounded-md bg-black/70 backdrop-blur-sm text-xs font-semibold text-amber-300 outline-none ring-1 ring-amber-500/60';
+  input.className = 'ep-input';
   input.value = overrides[id] != null ? overrides[id] : (autoEp || '');
   input.placeholder = autoEp > 0 ? `自动 ${autoEp}` : '自动';
   input.title = '输入集数，留空=恢复自动；回车保存 / Esc 取消';
@@ -468,36 +480,42 @@ function editEpisode(id, autoEp) {
 
 // ==================== 渲染：当天内容 ====================
 
+// 当前周内某一天的实际日期（周一 = 0）
+function getDateOfDay(idx) {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + (idx - getTodayIndex()));
+  return d;
+}
+
 function renderDay(groups) {
   const container = document.getElementById('day-container');
   const wd = WEEKDAYS[selectedDay];
-  const allList = groups[selectedDay];
-  const animeList = filterVisible(allList);
-  const todayIdx = getTodayIndex();
-  const isToday = selectedDay === todayIdx;
-
-  // 响应式：电脑 5 列，平板 4 列，手机 2 列
-  const gridCols = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3';
+  const animeList = filterVisible(groups[selectedDay]);
+  const isToday = selectedDay === getTodayIndex();
+  const date = getDateOfDay(selectedDay);
+  const dateStr = `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}`;
+  const total = animeList.length;
 
   container.innerHTML = `
-    <div class="day-column">
-      <div class="flex items-center gap-2 mb-4">
-        <div class="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold text-zinc-200 bg-zinc-800">
+    <section class="day-column" aria-labelledby="day-title">
+      <header class="day-head">
+        <div class="day-num" aria-hidden="true">${String(selectedDay + 1).padStart(2, '0')}</div>
+        <div class="day-title">
+          <h2 id="day-title">${wd.cn}${isToday ? '<span class="today-tag">今天</span>' : ''}</h2>
+          <p class="day-sub">${dateStr} · ${wd.en} 放送</p>
         </div>
-        <div>
-          <h2 class="font-bold text-base ${isToday ? 'text-amber-400' : ''}">
-            ${wd.cn}
-            ${isToday ? '<span class="text-xs ml-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 align-middle">今天</span>' : ''}
-          </h2>
-          <p class="text-xs text-zinc-500">${animeList.length} 部更新</p>
-        </div>
-      </div>
-      <div class="${gridCols}">
-        ${animeList.length === 0
-          ? `<div class="col-span-full text-center py-12 text-zinc-600 text-sm">🍃 本日无更新</div>`
-          : animeList.map(renderAnimeCard).join('')}
-      </div>
-    </div>
+        <div class="day-spacer"></div>
+        <p class="day-total"><b>${total}</b>部在播</p>
+      </header>
+      ${total === 0
+        ? `<div class="state">
+             <div class="glyph" aria-hidden="true">休</div>
+             <h3>本日无更新</h3>
+             <p>这天没有在播的日漫，换一天看看</p>
+           </div>`
+        : `<div class="grid">${animeList.map(renderAnimeCard).join('')}</div>`}
+    </section>
   `;
 }
 
@@ -545,37 +563,31 @@ function openManageModal() {
   let html = '';
 
   if (visibleAnime.length === 0) {
-    html = '<p class="text-zinc-500 text-center py-4 text-sm">暂无番剧</p>';
+    html = '<p class="empty-note">暂无番剧</p>';
   } else {
     html = visibleAnime.map(anime => {
       const title = getAnimeTitle(anime);
       const covers = getCoverUrls(anime);
       const isHidden = hidden.has(anime.id);
       const publishedHidden = remoteConfig.hidden.includes(anime.id);
-      const weekday = anime.air_weekday ? WEEKDAYS[anime.air_weekday - 1].cn : '';
+      const weekday = anime.air_weekday ? WEEKDAYS[anime.air_weekday - 1].cn : '—';
+      const state = publishedHidden ? '已发布隐藏' : (isHidden ? '本机已隐藏' : '显示中');
       return `
-        <div class="flex items-center gap-3 p-2 rounded-lg ${isHidden ? 'bg-zinc-500/10 opacity-60' : 'bg-white/5'} transition-all">
-          <img src="${covers.local}" alt="${title}" class="w-10 h-14 rounded object-cover flex-shrink-0" loading="lazy" onerror="this.onerror=null;this.src='${covers.remote}'" />
-          <div class="flex-1 min-w-0">
-            <p class="text-sm font-medium truncate">${title}</p>
-            <p class="text-xs text-zinc-500">${weekday}更新${publishedHidden ? ' · 已发布隐藏' : ''}</p>
+        <div class="row ${isHidden ? 'is-hidden' : ''}">
+          <img src="${covers.local}" alt="${title}" loading="lazy" onerror="this.onerror=null;this.src='${covers.remote}'">
+          <div class="row-main">
+            <p class="row-name">${title}</p>
+            <p class="row-sub">${weekday} · ${state}</p>
           </div>
-          <div class="flex gap-1">
+          <div class="row-actions">
             ${publishedHidden
-              ? `<span class="px-2 py-1.5 rounded-lg text-xs bg-zinc-500/20 text-zinc-400" title="已写入 excluded.json，需编辑该文件并推送才能显示">📌 需改文件</span>`
-              : `<button
-                   class="px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${isHidden ? 'bg-green-500/20 text-green-400 hover:bg-green-500/30' : 'bg-zinc-500/20 text-zinc-300 hover:bg-zinc-500/30'}"
-                   onclick="toggleHide(${anime.id}); openManageModal();"
-                 >
-                   ${isHidden ? '👁 显示' : '🚫 隐藏'}
-                 </button>`
-            }
-            <button
-              class="px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-red-500/20 text-red-400 hover:bg-red-500/30"
-              onclick="deleteAnime(${anime.id}); openManageModal();"
-            >
-              🗑 删除
-            </button>
+              ? `<span class="flag" title="已写入 excluded.json，需编辑该文件并推送才能显示">需改文件</span>`
+              : `<button type="button" class="btn-xs ${isHidden ? 'btn-xs--ok' : ''}"
+                         onclick="toggleHide(${anime.id}); openManageModal();">
+                   ${isHidden ? '显示' : '隐藏'}
+                 </button>`}
+            <button type="button" class="btn-xs btn-xs--danger"
+                    onclick="deleteAnime(${anime.id}); openManageModal();">删除</button>
           </div>
         </div>
       `;
@@ -604,29 +616,25 @@ function openTrashModal() {
   let html = '';
 
   if (deletedAnime.length === 0) {
-    html = '<p class="text-zinc-500 text-center py-8 text-sm">🗑 回收站为空</p>';
+    html = '<p class="empty-note"><span class="glyph" aria-hidden="true">空</span>回收站是空的</p>';
   } else {
     html = deletedAnime.map(anime => {
       const title = getAnimeTitle(anime);
       const covers = getCoverUrls(anime);
-      const weekday = anime.air_weekday ? WEEKDAYS[anime.air_weekday - 1].cn : '';
+      const weekday = anime.air_weekday ? WEEKDAYS[anime.air_weekday - 1].cn : '—';
       const isPublished = remoteConfig.deleted.includes(anime.id);
       return `
-        <div class="flex items-center gap-3 p-2 rounded-lg bg-red-500/5 opacity-50 transition-all">
-          <img src="${covers.local}" alt="${title}" class="w-10 h-14 rounded object-cover flex-shrink-0 grayscale" loading="lazy" onerror="this.onerror=null;this.src='${covers.remote}'" />
-          <div class="flex-1 min-w-0">
-            <p class="text-sm font-medium truncate">${title}</p>
-            <p class="text-xs text-zinc-500">${weekday}更新${isPublished ? ' · 已发布' : ''}</p>
+        <div class="row is-deleted">
+          <img src="${covers.local}" alt="${title}" loading="lazy" onerror="this.onerror=null;this.src='${covers.remote}'">
+          <div class="row-main">
+            <p class="row-name">${title}</p>
+            <p class="row-sub">${weekday} · ${isPublished ? '已发布删除' : '本机已删除'}</p>
           </div>
-          ${isPublished
-            ? `<span class="px-2 py-1 rounded-lg text-xs bg-zinc-500/20 text-zinc-400" title="已写入 excluded.json，需编辑该文件并推送才能恢复">📌 需改文件</span>`
-            : `<button
-                 class="px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-green-500/20 text-green-400 hover:bg-green-500/30"
-                 onclick="restoreAnime(${anime.id})"
-               >
-                 ♻ 恢复
-               </button>`
-          }
+          <div class="row-actions">
+            ${isPublished
+              ? `<span class="flag" title="已写入 excluded.json，需编辑该文件并推送才能恢复">需改文件</span>`
+              : `<button type="button" class="btn-xs btn-xs--ok" onclick="restoreAnime(${anime.id})">恢复</button>`}
+          </div>
         </div>
       `;
     }).join('');
